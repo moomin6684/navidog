@@ -744,7 +744,7 @@
     root.classList.remove('flash'); void root.offsetWidth; root.classList.add('flash');
   }
   function refresh(scr) {
-    for (const t of scr.binds.texts) { const v = fmt(vars[t.v]); if (t.e.textContent !== v) t.e.textContent = v; }
+    for (const t of scr.binds.texts) { const v = fmt(vars[t.v]).replace(/(\d)(?=(\d{3})+m(?![a-z]))/g, '$1,'); if (t.e.textContent !== v) t.e.textContent = v; }
     for (const b of scr.binds.vis) {
       const on = !!vars[b.v], was = b.e.style.display !== 'none';
       b.e.style.display = on ? '' : 'none';
@@ -910,7 +910,8 @@
   // 카드가 차지하는 세로 범위(넘기는 띠). 끌기 반응이 걸린 카드 영역을 쓴다.
   // 위 경계는 필터 버튼과 카드 사이 빈 줄(291), 아래는 카드 그림자가 끝나는 줄(632.5)까지 — 그림자를 중간에서 자르면 카드가 빠진 자리에 가로선이 남는다.
   // 코스 카드는 일러스트를 뺀 정보 카드로 바꾸면서 58.5pt 짧아졌다(카드 아래 그림자·점 줄도 같이 올라감)
-  const CARD_SH = [613.5, 632.5], ROW_END = 663.5;   // 카드 아래 그림자 구간: 이 안의 화살표·점·발자국 장식은 보정 그림으로 제자리에 고정한다
+  // v20: 참고 카드에 맞춰 간격을 다시 잡으며 12.5pt 더 짧아졌다
+  const CARD_SH = [601, 620], ROW_END = 651;   // 카드 아래 그림자 구간: 이 안의 화살표·점·발자국 장식은 보정 그림으로 제자리에 고정한다
   function cardBand(id, other) {
     const find = (sid) => { if (!sid || !S[sid]) return null; for (const it of S[sid].c) if (it.k === 'h' && (it.r || []).some((k) => A[k] && A[k].tg.t === 'ON_DRAG')) return it.b; return null; };
     // 끌기 반응이 없는 카드 화면(필터 결과의 2·3번째 등)도 카드 자리는 같다
@@ -1298,10 +1299,12 @@
     // 휴대폰에서는 그림 속 가짜 상태 표시줄(위 54)·홈 막대(아래 24 — 맨 아래 안내 문구 글자가 끝에 걸리지 않게 28에서 줄임)·둥근 모서리(양옆 2)를 잘라 실제 앱처럼 화면만 보이게 한다
     const cut = mobile ? { t: 54, b: 24, x: 2 } : { t: 0, b: 0, x: 0 };
     const vw = W - cut.x * 2, vh = H - cut.t - cut.b;
-    const padT = mobile ? parseFloat(getComputedStyle(document.body).paddingTop) || 0 : 0;
+    // 위·아래 여백은 실제 띠(#top-edge·#bottom-edge)가 놓인 자리로 잰다 — 아이폰은 안전 영역 값이 늦게 정해져 padding 값과 띠 높이가 어긋나면 맨 아래 버튼이 띠에 가려 잘렸다
+    const te = document.getElementById('top-edge').getBoundingClientRect(), be = document.getElementById('bottom-edge').getBoundingClientRect();
+    const padT = mobile ? Math.max(parseFloat(getComputedStyle(document.body).paddingTop) || 0, te.height ? te.bottom : 0) : 0;
     const availW = mobile ? window.innerWidth : window.innerWidth - 48;
     const chrome = document.querySelector('header').offsetHeight + document.querySelector('footer').offsetHeight + 56;
-    const padB = mobile ? parseFloat(getComputedStyle(document.body).paddingBottom) || 0 : 0;   // 맨 아래 여백(홈 막대·안내 문구가 끝에 붙지 않게)
+    const padB = mobile ? Math.max(parseFloat(getComputedStyle(document.body).paddingBottom) || 0, be.height ? window.innerHeight - be.top : 0) : 0;   // 맨 아래 여백(홈 막대·안내 문구가 끝에 붙지 않게)
     const availH = mobile ? window.innerHeight - padT - padB : window.innerHeight - chrome;
     let dy = 0;
     if (mobile) {
@@ -1351,6 +1354,11 @@
   }
   new MutationObserver(syncEdge).observe(device, { childList: true });
   window.addEventListener('resize', fit);
+  // 안전 영역(env) 값이 바뀌어 띠 높이만 달라지는 경우(아이폰 홈 화면 앱 첫 실행 등)는 resize 가 오지 않으므로 띠 크기 변화로 다시 맞춘다
+  if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => fit()); ro.observe(topEdge); ro.observe(bottomEdge); }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+  window.addEventListener('pageshow', fit);
+  [300, 1000].forEach((ms) => setTimeout(fit, ms));
   window.addEventListener('orientationchange', () => setTimeout(fit, 300));
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!standalone && /Android/i.test(navigator.userAgent) && document.documentElement.requestFullscreen) {
