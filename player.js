@@ -44,7 +44,11 @@
       S[id].c = p ? ORIG[id].map((c) => {
         const [x, y, w, h] = c.b, y2 = f(y);
         const grow = c.k === 's' || (c.k === 'h' && h >= 120);   // 스크롤 영역·지도·큰 누름 영역은 높이도 따라 바뀐다
-        return Object.assign({}, c, { b: [x, y2, w, grow ? f(y + h) - y2 : h], ob: c.b });
+        const o = Object.assign({}, c, { b: [x, y2, w, grow ? f(y + h) - y2 : h], ob: c.b });
+        // 칩 상자(덮개·다시 그린 칩)와 강아지 그림띠 상자도 같은 만큼 옮긴다 — 안 옮기면 구워진 칩이 덮개 밖으로 비친다
+        if (c.chip) o.chip = Object.assign({}, c.chip, { b: [c.chip.b[0], f(c.chip.b[1]), c.chip.b[2], c.chip.b[3]] });
+        if (c.sb) o.sb = [c.sb[0], c.sb[1] + y2 - y, c.sb[2], c.sb[3]];
+        return o;
       }) : ORIG[id];
     }
     const card = Object.keys(FLEX).find((id) => isCard(id));
