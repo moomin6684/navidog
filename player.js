@@ -200,7 +200,9 @@
     // 이미지 조각(표시 전환·스크롤)을 먼저, 글자와 누르는 영역은 그 위에
     const rank = (it) => (it.k === 'a' ? -1 : it.k === 'v' || it.k === 's' ? 0 : 1);
     items = items.map((it, i) => [it, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    const inRow = chipRows(items, parent, binds, cw);
     for (const it of items) {
+      if (inRow.has(it)) continue;
       if (it.k === 'a') parent.appendChild(dogAnim(it));
       else if (it.k === 't') parent.appendChild(textNode(it, binds, cw));
       else if (it.k === 'h') parent.appendChild(hotspot(it, ctx));
@@ -208,13 +210,51 @@
       else if (it.k === 's') parent.appendChild(scrollBox(it, binds, ctx));
     }
   }
+  // 칩 오토레이아웃: 바뀌는 글자 밑에 그림으로 구워진 칩(고정 폭)을 바탕색으로 덮고, 같은 모양의 칩을 HTML로 다시 그려 글자 길이에 맞춘다.
+  // 한 줄에 놓인 칩들(과 바로 앞 글자, 예: 「5km」)은 가로 자동 배치처럼 앞 칩이 길어지면 뒤 칩이 밀린다.
+  function chipRows(items, parent, binds, cw) {
+    const used = new Set(), chips = items.filter((it) => it.k === 't' && it.chip);
+    const rows = [];
+    for (const it of chips) {
+      const r = rows.find((g) => Math.abs(g[0].chip.b[1] - it.chip.b[1]) < 3);
+      if (r) r.push(it); else rows.push([it]);
+    }
+    for (const row of rows) {
+      row.sort((a, b) => a.chip.b[0] - b.chip.b[0]);
+      const c0 = row[0].chip, top = c0.b[1], h = c0.b[3], mid = top + h / 2;
+      // 칩 바로 앞(12pt 안)에 붙은 글자는 같은 줄로 묶는다
+      const lead = items.find((it) => it.k === 't' && !it.chip && it.b[0] + it.b[2] <= c0.b[0] && c0.b[0] - (it.b[0] + it.b[2]) < 12 && Math.abs(it.b[1] + it.b[3] / 2 - mid) < 6);
+      for (const it of row) {
+        const c = it.chip;
+        parent.appendChild(el('div', 'chip-cover', { left: px(c.b[0] - 2), top: px(c.b[1] - 2), width: px(c.b[2] + 4), height: px(c.b[3] + 4), background: c.out }));
+      }
+      const x0 = lead ? lead.b[0] : c0.b[0];
+      const box = el('div', 'chip-row', { left: px(x0), top: px(lead ? Math.min(top, lead.b[1]) : top), height: px(lead ? Math.max(top + h, lead.b[1] + lead.b[3]) - Math.min(top, lead.b[1]) : h), gap: px(c0.gap || 6) });
+      if (lead) {
+        const t = textNode(lead, binds, null);
+        t.classList.add('in-row'); t.style.marginRight = px(c0.b[0] - (lead.b[0] + lead.b[2]) - (c0.gap || 6));
+        box.appendChild(t); used.add(lead);
+      }
+      for (const it of row) {
+        const c = it.chip;
+        const pill = el('div', 'chip', { height: px(c.b[3]), padding: '0 ' + px(c.pr) + ' 0 ' + px(c.pl), background: c.bg, borderRadius: px(c.b[3] / 2),
+          boxShadow: c.bw ? 'inset 0 0 0 ' + px(c.bw) + ' ' + c.bd : 'none' });
+        const t = textNode(it, binds, null);
+        t.classList.add('in-row');
+        pill.appendChild(t); box.appendChild(pill); used.add(it);
+      }
+      parent.appendChild(box);
+    }
+    return used;
+  }
   // 강아지 루프 애니메이션: 강아지를 지운 바탕(plate) 위에 초당 12프레임 그림띠를 넘긴다
   function dogAnim(it) {
     const M = (D.ANIM || {})[it.p];
     if (!M) return el('div');
     const [x, y, w, h] = it.b;
     const box = el('div', 'dog', { left: px(x), top: px(y), width: px(w), height: px(h) });
-    const pl = el('img', 'dog-pl'); pl.src = 'img/anim/plate-' + it.pl + '.webp'; pl.alt = ''; pl.draggable = false;
+    // pl: 그림 속 강아지를 덮는 바탕(고정 강아지). deco: 바탕 없이 지도 위에 붙는 강아지의 반짝이·하트 장식(코스 상세)
+    const pl = el('img', 'dog-pl'); if (it.pl) { pl.src = 'img/anim/plate-' + it.pl + '.webp'; pl.alt = ''; pl.draggable = false; } else pl.style.display = 'none';
     // sb: 그림띠 상자가 바탕 상자와 다를 때(배치에서 그림이 확대된 포즈)
     const [sx, sy, sw, sh] = it.sb || it.b;
     const win = el('div', 'dog-win', { left: px(sx - x), top: px(sy - y), width: px(sw), height: px(sh) });
@@ -223,6 +263,7 @@
     strip.dataset.n = M.frames; strip.dataset.fps = M.fps; strip.dataset.w = sw;
     win.appendChild(strip);
     box.append(pl, win);
+    if (it.deco) { const [dx, dy, dw, dh] = it.db; const d = el('img', 'dog-deco', { position: 'absolute', left: px(dx), top: px(dy), width: px(dw), height: px(dh), pointerEvents: 'none' }); d.src = 'img/anim/deco-' + it.deco + '.webp'; d.alt = ''; d.draggable = false; box.insertBefore(d, win); }
     return box;
   }
   // 화면에 있는 모든 강아지 그림띠를 한 시계로 넘긴다(복제된 전환용 화면 포함)
@@ -651,7 +692,8 @@
     const p = PLAN[id], m = IMG[key]; if (!p || !m) return img(key);
     const f = mapper(p), box = el('div', 'lyr-flex', { height: px(DH) });
     const seg = (y0, y1, k) => {
-      const s = el('div', 'seg', { top: px(f(y0)), height: px((y1 - y0) * k + 1) });
+      // 조각끼리 1pt 겹쳐 이음매를 숨기되, 반투명 그림(팝업 어둡게 덮기)은 겹친 줄이 두 번 칠해져 가로줄이 생기므로 겹치지 않는다
+      const s = el('div', 'seg', { top: px(f(y0)), height: px((y1 - y0) * k + (m.tr ? 0 : 1)) });
       const i = img(key, { top: px(-y0 - (m.oy || 0)) });
       if (k !== 1) { i.style.transform = 'scaleY(' + k + ')'; i.style.transformOrigin = '0 ' + (y0 + (m.oy || 0)) + 'px'; }
       s.appendChild(i); box.appendChild(s);
@@ -663,7 +705,7 @@
       else {
         const mid = Math.round((s.a + s.b) / 2);
         seg(s.a, mid, 1);
-        if (first && s.d > 0) box.appendChild(el('div', 'seg', { top: px(f(s.a) + mid - s.a), height: px(s.d + 1), background: s.col }));
+        if (first && s.d > 0) box.appendChild(el('div', 'seg', { top: px(f(s.a) + mid - s.a), height: px(s.d + (m.tr ? 0 : 1)), background: s.col }));
         seg(mid, s.b, 1);
       }
       y = s.b;
@@ -752,7 +794,7 @@
     sc.L.forEach(add);
     const isMap = MAPS && MAPS.S[id];
     const walk = (c) => { for (const k of c || []) {
-      if (k.k === 'a') { const M = (D.ANIM || {})[k.p]; out.push('img/anim/plate-' + k.pl + '.webp'); if (M) out.push('img/anim/' + M.file); continue; }
+      if (k.k === 'a') { const M = (D.ANIM || {})[k.p]; if (k.pl) out.push('img/anim/plate-' + k.pl + '.webp'); if (k.deco) out.push('img/anim/deco-' + k.deco + '.webp'); if (M) out.push('img/anim/' + M.file); continue; }
       if (k.k === 's' && !k.fl && isMap) continue; if (k.img) add(k.img); if (k.img2) add(k.img2); walk(k.c); } };
     walk(sc.c);
     if (sc.cp) { const f = id.replace(':', '_'); out.push('img/card/sh-' + f + '.webp', 'img/card/it-' + f + '.webp'); }  // 카드 넘기기 보정 그림
@@ -782,7 +824,7 @@
   // 어느 화면에서든 쓰는 공용 그림(강아지 애니메이션 전부·코스 찾는 중 화면)은 시작하자마자 받아 둔다
   const COMMON = Object.values(D.ANIM || {}).map((m) => 'img/anim/' + m.file)
     .concat([...new Set(JSON.stringify(S).match(/"pl":"[^"]+"/g) || [])].map((m) => 'img/anim/plate-' + m.slice(6, -1) + '.webp'))
-    .concat(['img/ld/status.webp', 'img/ld/appbar.webp', 'img/ld/dog.webp']);
+    .concat(['img/anim/deco-E.webp', 'img/ld/status.webp', 'img/ld/appbar.webp', 'img/ld/dog.webp']);
   // 글꼴: 구글 글꼴은 글자 묶음별로 처음 쓰일 때 받는다 → 앱에 나오는 글자를 미리 불러 글자가 늦게 뜨지 않게
   function warmFonts() {
     if (!document.fonts || !document.fonts.load) return;
@@ -862,12 +904,13 @@
     return out;
   }
   // 카드가 차지하는 세로 범위(넘기는 띠). 끌기 반응이 걸린 카드 영역을 쓴다.
-  // 위 경계는 필터 버튼과 카드 사이 빈 줄(291), 아래는 카드 그림자가 끝나는 줄(691)까지 — 그림자를 중간에서 자르면 카드가 빠진 자리에 가로선이 남는다.
-  const CARD_SH = [672, 691], ROW_END = 722;   // 카드 아래 그림자 구간: 이 안의 화살표·점·발자국 장식은 보정 그림으로 제자리에 고정한다
+  // 위 경계는 필터 버튼과 카드 사이 빈 줄(291), 아래는 카드 그림자가 끝나는 줄(632.5)까지 — 그림자를 중간에서 자르면 카드가 빠진 자리에 가로선이 남는다.
+  // 코스 카드는 일러스트를 뺀 정보 카드로 바꾸면서 58.5pt 짧아졌다(카드 아래 그림자·점 줄도 같이 올라감)
+  const CARD_SH = [613.5, 632.5], ROW_END = 663.5;   // 카드 아래 그림자 구간: 이 안의 화살표·점·발자국 장식은 보정 그림으로 제자리에 고정한다
   function cardBand(id, other) {
     const find = (sid) => { if (!sid || !S[sid]) return null; for (const it of S[sid].c) if (it.k === 'h' && (it.r || []).some((k) => A[k] && A[k].tg.t === 'ON_DRAG')) return it.b; return null; };
     // 끌기 반응이 없는 카드 화면(필터 결과의 2·3번째 등)도 카드 자리는 같다
-    const b = find(id) || find(other) || [12, 287.5 + CARD_OFF, 369, 397.3];
+    const b = find(id) || find(other) || [12, 287.5 + CARD_OFF, 369, 338.8];
     const cp = (S[id] && S[id].cp) || (other && S[other] && S[other].cp);
     return [Math.max(0, b[1] + 3.5), cp ? CARD_SH[1] + CARD_OFF : Math.min(DH, b[1] + b[3] - 5.8)];
   }
@@ -886,7 +929,7 @@
       track.appendChild(c);
     }
     band.appendChild(track); device.appendChild(band);
-    // 점·화살표 줄은 한 덩어리로 고정한다: 그림자 구간(672~691)은 장식만 든 보정 그림, 그 아래(689~722)는 그 화면을 그대로 잘라 붙인다.
+    // 점·화살표 줄은 한 덩어리로 고정한다: 그림자 구간(613.5~632.5)은 장식만 든 보정 그림, 그 아래(630.5~663.5)는 그 화면을 그대로 잘라 붙인다.
     // 줄의 위아래 반쪽이 서로 다른 화면 것이 되면 점 옆에 선이 생기므로, 앞 화면 덩어리는 새 덩어리와 같은 시간에 사라지게 한다.
     const pin = (sid, fade, root) => {
       if (!sid || !S[sid] || !S[sid].cp || y1 < CARD_SH[1] + CARD_OFF) return;
@@ -1254,7 +1297,8 @@
     const padT = mobile ? parseFloat(getComputedStyle(document.body).paddingTop) || 0 : 0;
     const availW = mobile ? window.innerWidth : window.innerWidth - 48;
     const chrome = document.querySelector('header').offsetHeight + document.querySelector('footer').offsetHeight + 56;
-    const availH = mobile ? window.innerHeight - padT : window.innerHeight - chrome;
+    const padB = mobile ? parseFloat(getComputedStyle(document.body).paddingBottom) || 0 : 0;   // 맨 아래 여백(홈 막대·안내 문구가 끝에 붙지 않게)
+    const availH = mobile ? window.innerHeight - padT - padB : window.innerHeight - chrome;
     let dy = 0;
     if (mobile) {
       // 휴대폰: 가로를 꽉 채우고, 세로는 화면마다 빈 구간을 늘이고 줄여(자동 배치) 기기 높이에 딱 맞춘다.
@@ -1292,12 +1336,14 @@
   }
   // 맨 위 흐림 가림 띠(index.html #top-edge)는 단색이어야 사파리가 흐림 대신 그 색을 쓴다.
   // 팝업·하단 시트가 화면을 어둡게 덮으면 띠도 같은 어둡기의 단색으로 바꾼다(띠만 밝게 남지 않게).
-  const topEdge = document.getElementById('top-edge');
+  const topEdge = document.getElementById('top-edge'), bottomEdge = document.getElementById('bottom-edge');
   const EDGE = { base: '#FFFBEF', pop: 'rgb(200,205,194)', sheet: 'rgb(156,161,150)' };  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
   function syncEdge() {
     const sheet = device.querySelector('.sheet-dim');
     const pop = overlays.some((o) => !o.toast);
     topEdge.style.background = sheet ? EDGE.sheet : pop ? EDGE.pop : EDGE.base;
+    // 하단 시트는 시트 판(크림색)이 화면 맨 아래까지 이어지게 아래 여백도 시트 색
+    bottomEdge.style.background = sheet ? EDGE.base : pop ? EDGE.pop : EDGE.base;
   }
   new MutationObserver(syncEdge).observe(device, { childList: true });
   window.addEventListener('resize', fit);

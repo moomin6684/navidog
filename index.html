@@ -34,6 +34,10 @@ header span{font-size:13px;color:#62786a}
 .lyr-flex{position:absolute;left:0;top:0;width:393px;pointer-events:none}.lyr-flex .seg{position:absolute;left:0;width:393px;overflow:hidden}
 .txt{position:absolute;pointer-events:none;font-kerning:normal;-webkit-font-smoothing:antialiased}
 .vis{position:absolute}
+.chip-cover{position:absolute;pointer-events:none}
+.chip-row{position:absolute;display:flex;align-items:center;pointer-events:none;white-space:nowrap}
+.chip{display:flex;align-items:center;flex:none}
+.txt.in-row{position:static;transform:none!important;min-height:0!important;width:auto!important;flex:none}
 .hot{position:absolute;cursor:pointer;touch-action:manipulation}
 .scr{position:absolute;overflow:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .scr::-webkit-scrollbar{display:none}
@@ -154,7 +158,11 @@ footer{font-size:12px;color:#8a9a8f}
 @supports (-webkit-touch-callout:none){:root{--blur-clear:48px;--top-edge:calc(env(safe-area-inset-top,0px) + var(--blur-clear))}}
 #top-edge{display:none}
 body.mobile #top-edge{display:block;position:fixed;left:0;right:0;top:0;height:var(--top-edge);background:#FFFBEF;z-index:45;transition:background-color .2s ease}
-body.mobile{gap:0;background:#FFFBEF;padding:var(--top-edge) 0 0;justify-content:flex-start}
+/* 맨 아래 여백: 홈 막대(안전 영역)를 피하고 맨 아래 안내 문구·버튼이 화면 끝에 붙지 않게 띄운다. 안전 영역이 없는 기기(브라우저 아래 도구 막대)도 최소 14pt + 8pt */
+:root{--bottom-gap:calc(max(env(safe-area-inset-bottom,0px),14px) + 8px)}
+#bottom-edge{display:none}
+body.mobile #bottom-edge{display:block;position:fixed;left:0;right:0;bottom:0;height:var(--bottom-gap);background:#FFFBEF;z-index:45;transition:background-color .2s ease}
+body.mobile{gap:0;background:#FFFBEF;padding:var(--top-edge) 0 var(--bottom-gap);justify-content:flex-start}
 body.mobile header,body.mobile footer{display:none}
 /* 세로가 모자랄 때는 페이지 자체가 아니라 body 안에서만 스크롤한다 — 페이지가 밀리면 사파리가 위쪽을 흐리게 덮는다 */
 html.mscroll body{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -169,14 +177,15 @@ body.mobile #stage{border-radius:0;box-shadow:none;background:#FFFBEF;flex:none}
 <body>
 <div id="splash"><div class="logo"></div><h2>내비독</h2><p>오늘도 같이, 동네 한 바퀴</p><div class="bar"><i></i></div></div>
 <div id="top-edge" aria-hidden="true"></div>
+<div id="bottom-edge" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <header><h1>내비독</h1><span>강아지 산책 코스 내비게이션 · 프로토타입</span><button id="restart">처음부터</button></header>
 <div id="stage"><div id="device"></div></div>
 <footer>화면을 눌러 보세요. 누를 수 있는 곳이 파랗게 표시돼요. 지도는 끌어서 옮기고, 휠·핀치·두 번 클릭(휴대폰은 두 번 톡 한 뒤 위아래로 끌기)으로 확대·축소할 수 있어요.</footer>
-<script src="data.js?v=12"></script>
+<script src="data.js?v=13"></script>
 <script src="map/maps.js?v=8"></script>
-<script src="lqip.js?v=8"></script>
-<script src="flex.js?v=2"></script>
-<script src="player.js?v=21"></script>
+<script src="lqip.js?v=9"></script>
+<script src="flex.js?v=3"></script>
+<script src="player.js?v=22"></script>
 </body>
 </html>
