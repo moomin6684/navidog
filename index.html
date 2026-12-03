@@ -55,6 +55,12 @@ footer{font-size:12px;color:#8a9a8f}
 /* 지도 */
 .map{position:absolute;overflow:hidden;touch-action:none;background:#F6F0DF;cursor:grab;contain:strict}
 .map.moving{cursor:grabbing}
+/* 산책 안내: 화면 가득 지도 위에 띄우는 카드·제목 줄 그림자·시트 아래 채움 */
+.nav-card{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 4px 10px rgba(25,59,50,.16))}
+.nav-shade{position:absolute;height:8px;pointer-events:none;background:linear-gradient(rgba(25,59,50,.10),rgba(25,59,50,0))}
+.nav-block{position:absolute}
+.nav-fill{position:absolute;background:#fff}
+.nav-fill i{position:absolute;left:129.5px;bottom:9.5px;width:134px;height:5px;border-radius:3px;background:#153D32}
 .map .world{position:absolute;left:0;top:0;transform-origin:0 0}
 .map.moving .world{will-change:transform}
 .map .lvl{position:absolute;inset:0}
@@ -186,6 +192,6 @@ body.mobile #stage{border-radius:0;box-shadow:none;background:#FFFBEF;flex:none}
 <script src="map/maps.js?v=8"></script>
 <script src="lqip.js?v=10"></script>
 <script src="flex.js?v=4"></script>
-<script src="player.js?v=23"></script>
+<script src="player.js?v=24"></script>
 </body>
 </html>

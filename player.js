@@ -22,6 +22,20 @@
     return bs.map((b, i) => ({ a: b[0], b: b[1], col: b[2], art: b[3] === 'a',
       d: DY < 0 ? Math.max(-cap[i], DY * cap[i] / tot) : (i === big ? DY : 0) }));
   }
+  // ---------- 산책 안내(내비게이션) 화면: 지도를 화면 가득 ----------
+  // 원래 지도는 길 안내 카드 아래~하단 시트 위(222~654)에만 있었다. 제목 줄 아래부터 화면 맨 아래까지 지도를 깔고,
+  // 길 안내 카드(바탕 그림에서 오려 낸 img/nav/…_card.webp)와 하단 시트는 지도 위에 띄운다. 6개 코스 화면 공통.
+  const NAV_TOP = 112, NAV_OLD = 222, NAV_SHEET = 644, NAV_FILL = 790;
+  const NAV = {};
+  for (const id of Object.keys(S)) {
+    if (!/^S05 · .+ 산책 안내$/.test(S[id].n) || !MAPS || !MAPS.S[id]) continue;
+    NAV[id] = { card: 'img/nav/' + IMG[S[id].L[0]].f.replace('.webp', '_card.webp') };
+  }
+  // 지도 상자를 넓히고, 처음 보이는 지도 위치(경로)는 원래 자리 그대로 둔다(shift). 안 가리는 영역(pad)은 카드 아래~시트 위.
+  function navMap(c, f) {   // c 는 이미 자동 배치가 적용된 지도 항목
+    const h = DH - NAV_TOP;
+    return Object.assign({}, c, { b: [0, NAV_TOP, W, h], ob: c.ob || c.b, nav: { shift: c.b[1] - NAV_TOP, padT: NAV_OLD - NAV_TOP, padB: DH - f(NAV_SHEET) } });
+  }
   // 원래 세로 위치 → 이 기기에서의 위치
   const mapper = (p) => (y) => {
     if (!p) return y;
@@ -50,6 +64,7 @@
         if (c.sb) o.sb = [c.sb[0], c.sb[1] + y2 - y, c.sb[2], c.sb[3]];
         return o;
       }) : ORIG[id];
+      if (NAV[id]) S[id].c = S[id].c.map((c) => (c.k === 's' && !c.fl ? navMap(c, f) : c));
     }
     const card = Object.keys(FLEX).find((id) => isCard(id));
     CARD_OFF = card ? mapper(PLAN[card])(400) - 400 : 0;
@@ -378,7 +393,10 @@
     const levels = MAPS.levels.map((ls, i) => { const d = el('div', 'lvl'); world.appendChild(d); return { ls, i, d, tiles: new Map() }; });
     const ov = el('div', 'ov');
     box.append(world, ov);
-    const cam = { s: M.s0, tx: M.ix, ty: M.iy };
+    const nav = it.nav || { shift: 0, padT: 0, padB: 0 };
+    const cam = { s: M.s0, tx: M.ix, ty: M.iy + nav.shift };
+    // 카드·시트에 가리지 않는 부분의 가운데(+ − 확대 기준, 현재 위치로 옮길 자리)
+    const vcy = nav.padT + (h - nav.padT - nav.padB) / 2;
     const sMin = Math.min(M.s0, Math.max(w / MW, h / MH)), sMax = 1.6;
 
     // 덮개(경로·핀·라벨·내 위치)
@@ -504,9 +522,9 @@
     // + − 버튼: 지도 가운데를 기준으로 두 배씩. 이미 끝이면 그쪽으로 살짝 밀렸다 돌아온다
     function zoomStep(dir) {
       const atEdge = dir > 0 ? cam.s >= sMax * 0.999 : cam.s <= sMin * 1.001;
-      if (!atEdge) { zoomAnim(w / 2, h / 2, dir > 0 ? 2 : 0.5, 300); return; }
+      if (!atEdge) { zoomAnim(w / 2, vcy, dir > 0 ? 2 : 0.5, 300); return; }
       const c0 = { ...cam }, f = dir > 0 ? 1.06 : 0.94;
-      animate(260, (k) => { const s2 = c0.s * Math.pow(f, Math.sin(Math.PI * k)); cam.s = s2; cam.tx = w / 2 - (w / 2 - c0.tx) * (s2 / c0.s); cam.ty = h / 2 - (h / 2 - c0.ty) * (s2 / c0.s); clampCam(true); }, () => { Object.assign(cam, c0); apply(); });
+      animate(260, (k) => { const s2 = c0.s * Math.pow(f, Math.sin(Math.PI * k)); cam.s = s2; cam.tx = w / 2 - (w / 2 - c0.tx) * (s2 / c0.s); cam.ty = vcy - (vcy - c0.ty) * (s2 / c0.s); clampCam(true); }, () => { Object.assign(cam, c0); apply(); });
     }
     function settle() { const c = { ...cam }; clampCam(false); if (Math.abs(c.s - cam.s) > 1e-4) { const t = { ...cam }; Object.assign(cam, c); flyTo(t, 220); } else apply(); }
 
@@ -556,7 +574,7 @@
       const now = performance.now(), [lx, ly] = last;
       if (qz) { const q = qz; qz = null; if (q.on) { settle(); return; } unfollow(); zoomAnim(q.x, q.y, 2); return; } // 두 번 톡(끌지 않음): 확대
       if (!moved) {
-        if (multi && now - downAt < 300) { zoomAnim(w / 2, h / 2, 0.5); return; }       // 두 손가락 톡: 축소
+        if (multi && now - downAt < 300) { zoomAnim(w / 2, vcy, 0.5); return; }       // 두 손가락 톡: 축소
         if (lastTap && now - lastTap.t < 320 && Math.hypot(lx - lastTap.x, ly - lastTap.y) < 30) { lastTap = null; unfollow(); zoomAnim(lx, ly, 2); return; } // 두 번 톡: 확대
         lastTap = { t: now, x: lx, y: ly }; return;
       }
@@ -595,8 +613,8 @@
     function locate() {
       if (!me) return;
       const s = Math.min(sMax, Math.max(cam.s, M.s0));
-      const c2 = { s, tx: w / 2 - me.cx * s, ty: h / 2 - me.cy * s };
-      const far = Math.hypot((w / 2 - cam.tx) / cam.s - me.cx, (h / 2 - cam.ty) / cam.s - me.cy) * cam.s;
+      const c2 = { s, tx: w / 2 - me.cx * s, ty: vcy - me.cy * s };
+      const far = Math.hypot((w / 2 - cam.tx) / cam.s - me.cx, (vcy - cam.ty) / cam.s - me.cy) * cam.s;
       following = true; box.classList.add('follow'); if (ctx.gps) ctx.gps.classList.add('on');
       halo.classList.remove('ping'); void halo.offsetWidth;
       flyTo(c2, Math.min(720, 380 + far * 0.6)).then(() => { if (following) halo.classList.add('ping'); });
@@ -618,12 +636,12 @@
   function mapUrls(id) {
     const M = MAPS && MAPS.S[id]; if (!M) return [];
     const it = S[id].c.find((c) => c.k === 's' && !c.fl); if (!it) return [];
-    const [, , w, h] = it.b, T = MAPS.tile, s = M.s0;
+    const [, , w, h] = it.b, T = MAPS.tile, s = M.s0, iy = M.iy + (it.nav ? it.nav.shift : 0);
     const need = s * scale * (window.devicePixelRatio || 1);
     let li = MAPS.levels.findIndex((ls) => ls >= need * 0.92); if (li < 0) li = MAPS.levels.length - 1;
     const TN = T / MAPS.levels[li], out = ['map/preview.webp'];
     for (const m of marksOf(M)) out.push('map/mk/' + m.f + (/^me/.test(m.f) ? '.webp' : '.svg'));
-    for (let j = Math.max(0, Math.floor(-M.iy / s / TN)); j * TN <= (h - M.iy) / s && j * TN < MAPS.H; j++)
+    for (let j = Math.max(0, Math.floor(-iy / s / TN)); j * TN <= (h - iy) / s && j * TN < MAPS.H; j++)
       for (let i = Math.max(0, Math.floor(-M.ix / s / TN)); i * TN <= (w - M.ix) / s && i * TN < MAPS.W; i++) out.push('map/' + li + '/' + i + '_' + j + '.webp');
     return out;
   }
@@ -732,6 +750,7 @@
       renderItems(items, root, binds, ctx, sc.w);
       if (L < cuts.length) renderItems(sc.c.filter((c) => c.k === 's' && c.z === cuts[L]), root, binds, ctx);
     }
+    if (NAV[id]) navChrome(id, root);
     root.addEventListener('click', () => flashHotspots(root));
     const timeouts = (sc.r || []).map((k) => A[k]).filter((a) => a.tg.t === 'AFTER_TIMEOUT');
     const clicks = (sc.r || []).filter((k) => A[k].tg.t !== 'AFTER_TIMEOUT');
@@ -739,6 +758,20 @@
     const scr = { id, root, binds, ctx, timeouts };
     if (isCard(id) && (cardNeighbors(id).next || cardNeighbors(id).prev)) ctx.swipe = true;
     return scr;
+  }
+  // 산책 안내 화면: 화면 가득 깐 지도 위에 제목 줄 그림자·길 안내 카드를 띄우고, 하단 시트는 지도 조작을 막게 한다
+  function navChrome(id, root) {
+    const map = root.querySelector('.map'); if (!map) return;
+    const f = mapper(PLAN[id]), sheetTop = f(NAV_SHEET) + 10;
+    const card = el('img', 'nav-card', { left: 0, top: px(NAV_TOP), width: px(W), height: px(NAV_OLD - 2 - NAV_TOP) });
+    card.src = NAV[id].card; card.alt = ''; card.draggable = false; card.decoding = 'async';
+    // 시트 자리: 시트 위에서 끌어도 지도가 움직이지 않게(버튼은 이 위에 있어 그대로 눌린다)
+    const block = el('div', 'nav-block', { left: 0, top: px(sheetTop), width: px(W), height: px(DH - sheetTop) });
+    map.after(el('div', 'nav-shade', { left: 0, top: px(NAV_TOP), width: px(W) }), card, block);
+    // 시트 아래 끝(둥근 모서리·테두리)부터 화면 맨 아래까지는 시트 색으로 이어 붙인다 — 아래로 지도가 비치지 않게
+    const fill = el('div', 'nav-fill', { left: 0, top: px(f(NAV_FILL)), width: px(W), height: px(DH - f(NAV_FILL)) });
+    fill.appendChild(el('i'));   // 홈 막대(PC 미리보기용 — 휴대폰에서는 잘려 보이지 않음)
+    root.appendChild(fill);
   }
   function flashHotspots(root) {
     root.classList.remove('flash'); void root.offsetWidth; root.classList.add('flash');
@@ -1344,13 +1377,15 @@
   // 맨 위 흐림 가림 띠(index.html #top-edge)는 단색이어야 사파리가 흐림 대신 그 색을 쓴다.
   // 팝업·하단 시트가 화면을 어둡게 덮으면 띠도 같은 어둡기의 단색으로 바꾼다(띠만 밝게 남지 않게).
   const topEdge = document.getElementById('top-edge'), bottomEdge = document.getElementById('bottom-edge');
-  const EDGE = { base: '#FFFBEF', pop: 'rgb(200,205,194)', sheet: 'rgb(156,161,150)' };  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
+  const EDGE = { base: '#FFFBEF', pop: 'rgb(200,205,194)', sheet: 'rgb(156,161,150)' };
+  const EDGE_NAV = { base: '#FFFFFF', pop: 'rgb(200,208,206)' };  // 산책 안내 화면은 맨 아래가 흰 시트라 아래 여백도 흰색(팝업이면 흰색 위 같은 어둡기)  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
   function syncEdge() {
     const sheet = device.querySelector('.sheet-dim');
     const pop = overlays.some((o) => !o.toast);
     topEdge.style.background = sheet ? EDGE.sheet : pop ? EDGE.pop : EDGE.base;
     // 하단 시트는 시트 판(크림색)이 화면 맨 아래까지 이어지게 아래 여백도 시트 색
-    bottomEdge.style.background = sheet ? EDGE.base : pop ? EDGE.pop : EDGE.base;
+    const nav = !sheet && current && NAV[current.id];
+    bottomEdge.style.background = sheet ? EDGE.base : nav ? (pop ? EDGE_NAV.pop : EDGE_NAV.base) : pop ? EDGE.pop : EDGE.base;
   }
   new MutationObserver(syncEdge).observe(device, { childList: true });
   window.addEventListener('resize', fit);
