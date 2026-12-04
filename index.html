@@ -157,11 +157,9 @@ footer{font-size:12px;color:#8a9a8f}
 .hot.sheet-close{border-radius:50%}
 .sheet-close span{display:flex;width:36px;height:36px;margin:4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #DCEBD5;align-items:center;justify-content:center;color:#183B30}
 @media (prefers-reduced-motion:reduce){.map.follow .me-halo i{animation:none}}
-/* 아이폰 iOS 26은 상태 표시줄 아래 약 32~40pt를 늘 흐리게 덮는다(홈 화면 앱·사파리 주소창 접힘). CSS로 끌 수 없어서
-   ① 앱 화면을 그 흐림 구간 아래에서 시작하고 ② 그 구간을 바탕색 단색 띠(고정·가로 전체·누름 받음)로 덮어 사파리가 흐림 대신 단색을 쓰게 한다.
-   위쪽 안전 영역이 0이어도(홈 화면 앱에서 상태 표시줄이 페이지 밖에 있을 때) 흐림은 페이지 맨 위에 생기므로, 아이폰에서는 늘 48pt를 비운다. */
-:root{--blur-clear:0px;--top-edge:env(safe-area-inset-top,0px)}
-@supports (-webkit-touch-callout:none){:root{--blur-clear:48px;--top-edge:calc(env(safe-area-inset-top,0px) + var(--blur-clear))}}
+/* 위쪽: 상태 표시줄(안전 영역)만 바탕색 단색 띠로 덮고 머리글은 그 바로 아래에서 시작한다.
+   v15·v16의 iOS 26 흐림 가림용 48pt 띠는 위쪽 여백으로 보여 사용자 결정(2026-12-04)으로 뺐다 — 흐림이 다시 보일 수 있다. */
+:root{--top-edge:env(safe-area-inset-top,0px)}
 #top-edge{display:none}
 body.mobile #top-edge{display:block;position:fixed;left:0;right:0;top:0;height:var(--top-edge);background:#FFFBEF;z-index:45;transition:background-color .2s ease}
 /* 맨 아래 여백: 홈 막대(안전 영역)를 피하고 맨 아래 안내 문구·버튼이 화면 끝에 붙지 않게 띄운다. 안전 영역이 없는 기기(브라우저 아래 도구 막대)도 최소 14pt + 8pt */
@@ -192,6 +190,6 @@ body.mobile #stage{border-radius:0;box-shadow:none;background:#FFFBEF;flex:none}
 <script src="map/maps.js?v=8"></script>
 <script src="lqip.js?v=10"></script>
 <script src="flex.js?v=5"></script>
-<script src="player.js?v=25"></script>
+<script src="player.js?v=26"></script>
 </body>
 </html>
