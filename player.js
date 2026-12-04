@@ -10,6 +10,42 @@
   // 머리글(구간 위)은 그대로, 구간 아래 요소(하단 버튼·바)는 그만큼 위아래로 옮긴다. 줄일 때는 구간 그림을 세로로 눌러 담고, 늘일 때는 가장 큰 구간 가운데에 빈 줄 색을 채운다.
   const FLEX = window.FLEX || {};
   const SQUASH = 0.4;   // 구간은 따로 정하지 않으면 원래 높이의 40%까지만 누른다
+  // 같은 플로우 단계의 화면은 늘이고 줄이는 구간을 똑같이 쓴다. 구간은 화면 그림마다 따로 찾은 것이라,
+  // 선택 상태에 따라 카드 안쪽이 비어 보이면 그 화면만 카드가 눌려 크기가 달라졌다(두 시설 선택 필터 등).
+  // 단계마다 모든 화면에서 비어 있는 곳(구간의 교집합)만 남기고, 누르는 한도는 가장 보수적인 값을 쓴다.
+  const STEP = (n) => {
+    if (/넘기기 E08/.test(n)) return null;
+    if (/^(S02|PF) · /.test(n)) return '필터';
+    if (/^PR · .*0개$/.test(n)) return '결과 0개';
+    if (/^(S01|PR) · /.test(n)) return '오늘의 코스';
+    if (/^S03 · /.test(n) && !/정보 미확인/.test(n)) return '코스 카드';
+    if (/^S04 · .*경로 확인/.test(n)) return '경로 확인';
+    if (/^S04 · .*(배변 수거함|급수대)/.test(n)) return '시설 안내';
+    if (/^S05 · .+ 산책 안내$/.test(n)) return '산책 안내';
+    return null;
+  };
+  (function unifyFlex() {
+    const groups = {};
+    for (const id of Object.keys(FLEX)) { const k = S[id] && STEP(S[id].n); if (k) (groups[k] = groups[k] || []).push(id); }
+    for (const ids of Object.values(groups)) {
+      let common = FLEX[ids[0]].map((b) => [b[0], b[1]]);
+      for (const id of ids.slice(1)) {
+        const next = [];
+        for (const [a0, a1] of common) for (const b of FLEX[id]) { const s = Math.max(a0, b[0]), e = Math.min(a1, b[1]); if (e - s >= 3) next.push([s, e]); }
+        common = next;
+      }
+      const own = (id, s, e) => FLEX[id].find((b) => b[0] <= s && b[1] >= e);
+      for (const id of ids) {
+        FLEX[id] = common.map(([s, e]) => {
+          const segs = ids.map((j) => own(j, s, e));
+          const ratio = Math.max(...segs.map((b) => (b[4] != null ? b[4] : SQUASH)));
+          const flag = segs.every((b) => b[3] === segs[0][3]) ? segs[0][3] || '' : '';
+          return [s, e, own(id, s, e)[2], flag, ratio];
+        });
+      }
+    }
+    window.FLEX_STEP = groups;   // 검수 스크립트가 단계별로 같은지 확인한다
+  })();
   const capOf = (b) => (b[1] - b[0]) * (1 - (b[4] != null ? b[4] : SQUASH));
   // 모든 화면이 줄일 수 있는 양 중 가장 작은 값 — 이보다 더 짧은 기기는 화면 폭은 그대로 꽉 채우고 남는 만큼 세로로 스크롤한다
   // (쓰지 않는 「끝에서 더 넘김」 E08 화면은 빼고 센다)
@@ -1408,7 +1444,7 @@
   document.getElementById('restart').addEventListener('click', () => { resetVars(); hist.length = 0; while (overlays.length) closeOverlay(); go(D.START, { k: 'fade', ms: 220 }); });
 
   // 확인용: 콘솔에서 NAVI.go('화면 이름')
-  window.NAVI = { go: (q) => { const id = S[q] ? q : Object.keys(S).find((k) => S[k].n === q); if (id) go(id, { k: 'fade', ms: 200 }); return id; }, cur: () => current && S[current.id].n, vars };
+  window.NAVI = { go: (q) => { const id = S[q] ? q : Object.keys(S).find((k) => S[k].n === q); if (id) go(id, { k: 'fade', ms: 200 }); return id; }, cur: () => current && S[current.id].n, vars, plan: (id) => PLAN[id], dy: () => DY };
 
   // ---------- 시작: 스플래시에서 첫 화면·글꼴을 준비 ----------
   resetVars(); fit();
