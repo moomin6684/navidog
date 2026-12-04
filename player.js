@@ -11,13 +11,15 @@
   const FLEX = window.FLEX || {};
   const SQUASH = 0.4;   // 구간은 따로 정하지 않으면 원래 높이의 40%까지만 누른다
   const capOf = (b) => (b[1] - b[0]) * (1 - (b[4] != null ? b[4] : SQUASH));
-  // 모든 화면이 줄일 수 있는 양 중 가장 작은 값 — 이보다 더 짧은 기기는 남는 만큼 화면 전체를 조금 작게 그린다
-  const CAP = Math.floor(Math.min(...Object.values(FLEX).map((bs) => bs.reduce((t, b) => t + capOf(b), 0))));
+  // 모든 화면이 줄일 수 있는 양 중 가장 작은 값 — 이보다 더 짧은 기기는 화면 폭은 그대로 꽉 채우고 남는 만큼 세로로 스크롤한다
+  // (쓰지 않는 「끝에서 더 넘김」 E08 화면은 빼고 센다)
+  const CAP = Math.floor(Math.min(...Object.entries(FLEX).filter(([id]) => !(D.S[id] && /넘기기 E08/.test(D.S[id].n))).map(([, bs]) => bs.reduce((t, b) => t + capOf(b), 0))));
   let DY = 0, DH = H, CARD_OFF = 0;
   const ORIG = {}, PLAN = {};
   function plan(id) {
     const bs = FLEX[id]; if (!bs || !DY) return null;
-    const len = bs.map((b) => b[1] - b[0]), cap = bs.map(capOf), tot = cap.reduce((a, b) => a + b, 0), big = len.indexOf(Math.max(...len));
+    // 늘일 때는 'g' 표시 구간(없으면 가장 큰 구간) 한 곳에 빈 줄을 채운다
+    const len = bs.map((b) => b[1] - b[0]), cap = bs.map(capOf), tot = cap.reduce((a, b) => a + b, 0), g = bs.findIndex((b) => b[3] === 'g'), big = g >= 0 ? g : len.indexOf(Math.max(...len));
     // 줄일 때는 구간마다 줄일 수 있는 양에 비례해 나눈다(내용은 하나도 가리지 않는다)
     return bs.map((b, i) => ({ a: b[0], b: b[1], col: b[2], art: b[3] === 'a',
       d: DY < 0 ? Math.max(-cap[i], DY * cap[i] / tot) : (i === big ? DY : 0) }));
@@ -62,6 +64,8 @@
         // 칩 상자(덮개·다시 그린 칩)와 강아지 그림띠 상자도 같은 만큼 옮긴다 — 안 옮기면 구워진 칩이 덮개 밖으로 비친다
         if (c.chip) o.chip = Object.assign({}, c.chip, { b: [c.chip.b[0], f(c.chip.b[1]), c.chip.b[2], c.chip.b[3]] });
         if (c.sb) o.sb = [c.sb[0], c.sb[1] + y2 - y, c.sb[2], c.sb[3]];
+        // 강아지 상자 아래쪽(빈 바탕)이 줄어든 구간에 걸치면 그만큼 아래를 잘라 낸다 — 안 자르면 바탕 판이 위로 올라온 글자를 가린다
+        if (c.k === 'a' && f(y + h) - y2 < h - 0.5) o.clip = h - (f(y + h) - y2);
         return o;
       }) : ORIG[id];
       if (NAV[id]) S[id].c = S[id].c.map((c) => (c.k === 's' && !c.fl ? navMap(c, f) : c));
@@ -272,6 +276,7 @@
     if (!M) return el('div');
     const [x, y, w, h] = it.b;
     const box = el('div', 'dog', { left: px(x), top: px(y), width: px(w), height: px(h) });
+    if (it.clip) box.style.clipPath = 'inset(-200px -200px ' + it.clip + 'px -200px)';
     // pl: 그림 속 강아지를 덮는 바탕(고정 강아지). deco: 바탕 없이 지도 위에 붙는 강아지의 반짝이·하트 장식(코스 상세)
     const pl = el('img', 'dog-pl'); if (it.pl) { pl.src = 'img/anim/plate-' + it.pl + '.webp'; pl.alt = ''; pl.draggable = false; } else pl.style.display = 'none';
     // sb: 그림띠 상자가 바탕 상자와 다를 때(배치에서 그림이 확대된 포즈)
@@ -1341,11 +1346,11 @@
     const availH = mobile ? window.innerHeight - padT - padB : window.innerHeight - chrome;
     let dy = 0;
     if (mobile) {
-      // 휴대폰: 가로를 꽉 채우고, 세로는 화면마다 빈 구간을 늘이고 줄여(자동 배치) 기기 높이에 딱 맞춘다.
-      // 줄일 수 있는 양(CAP)보다 더 짧은 기기만 남는 만큼 화면 전체를 작게 그린다(양옆은 바탕색).
+      // 휴대폰: 가로는 언제나 꽉 채우고(양옆 바탕 띠 없음), 세로는 화면마다 빈 구간을 늘이고 줄여(자동 배치) 기기 높이에 딱 맞춘다.
+      // 줄일 수 있는 양(CAP)보다 더 짧은 기기(아이폰 SE·주소창이 큰 브라우저)는 화면을 작게 그리지 않고 남는 만큼만 세로로 스크롤한다.
       scale = Math.min(availW / vw, 4);
       dy = Math.floor(availH / scale - vh);
-      if (dy < -CAP) { dy = -CAP; scale = availH / (vh - CAP); }
+      if (dy < -CAP) dy = -CAP;
     } else scale = Math.min(availW / vw, availH / vh, 1.15);
     setDY(dy);
     document.documentElement.classList.toggle('mscroll', mobile && (vh + DY) * scale > availH + 1);
