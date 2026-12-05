@@ -907,6 +907,7 @@
     walk(sc.c);
     if (sc.cp) { const f = id.replace(':', '_'); out.push('img/card/sh-' + f + '.webp', 'img/card/it-' + f + '.webp'); }  // 카드 넘기기 보정 그림
     if (isMap) for (const k of ['plus-on', 'plus-off', 'minus-on', 'minus-off']) out.push('img/zoom/' + k + '.webp');  // 지도 + − 버튼 그림
+    if (isMap && MAPUI[id]) { MAPUI[id].hdr.forEach((h) => out.push(h.f)); if (NAV[id]) out.push(NAV[id].card); }  // 머리글 조각·길 안내 카드(안 받아 두면 지도만 먼저 뜨고 머리글이 늦게 나타났다)
     return out.concat(mapUrls(id));
   }
   const preload = (id) => Promise.all(screenUrls(id).map((u) => load(u, true)));
@@ -948,6 +949,7 @@
   // ---------- 스켈레톤 ----------
   function skeleton(id) {
     const sc = S[id];
+    if (MAPUI[id] && MAPS && MAPS.S[id]) return skeletonMap(id, sc);
     const root = el('div', 'screen skel', { width: px(sc.w), height: px(sc.h) });
     if (LQIP[id]) { const b = el('div', 'skel-bg'); b.style.backgroundImage = 'url(' + LQIP[id] + ')'; root.appendChild(b); }
     root.appendChild(el('div', 'skel-veil'));
@@ -962,6 +964,20 @@
       boxes.push(c.b);
       root.appendChild(el('div', 'skel-blk', { left: px(x), top: px(y), width: px(w), height: px(h), borderRadius: px(Math.min(16, h / 2)) }));
     }
+    return root;
+  }
+
+  // 지도 화면의 로딩 자리: 지도가 맨 위부터 맨 아래까지 깔린 모양 그대로(머리글 조각·길 안내 카드·하단 카드 자리만 반짝임)
+  function skeletonMap(id, sc) {
+    const root = el('div', 'screen full skel skel-mapfull', { width: px(sc.w), height: px(sc.h) });
+    const u = MAPUI[id], f = mapper(PLAN[id]), top = mapTop(), sheet = f(u.pt);
+    root.appendChild(el('div', 'skel-map', { left: 0, top: px(top), width: px(sc.w), height: px(sc.h - top) }));
+    const blk = (x, y, w, h, r) => root.appendChild(el('div', 'skel-blk', { left: px(x), top: px(y), width: px(w), height: px(h), borderRadius: px(r) }));
+    for (const h of u.hdr) blk(h.b[0], h.b[1], h.b[2], h.b[3], h.r || 16);
+    if (NAV[id]) blk(14, NAV_TOP, sc.w - 28, NAV_OLD - 2 - NAV_TOP, 24);
+    root.appendChild(el('div', 'skel-sheet', { left: 0, top: px(sheet), width: px(sc.w), height: px(sc.h - sheet), background: u.col }));
+    blk(20, sheet + 28, 150, 22, 8); blk(sc.w - 112, sheet + 32, 92, 16, 8);
+    blk(20, sheet + 72, sc.w - 40, 44, 16); blk(20, sheet + 132, sc.w - 40, 52, 26);
     return root;
   }
 
@@ -1128,7 +1144,7 @@
   function mount(next, mode, skel) {
     device.appendChild(next.root);
     const prev = current;
-    current = next;
+    current = next; edgeId = null;
     if (prev) (prev.timers || []).forEach(clearTimeout);
     const gone = [prev && prev.root, skel].filter(Boolean);
     const done = () => { gone.forEach((g) => g.remove()); next.root.style.zIndex = ''; next.root.classList.remove('lift'); };
@@ -1229,7 +1245,7 @@
   let navSeq = 0;
   async function go(id, mode, loader) {
     const seq = ++navSeq;
-    const p = preload(id);
+    const p = window.NAVI_LAG ? Promise.all([preload(id), wait(window.NAVI_LAG)]) : preload(id);   // NAVI_LAG: 확인용, 로딩이 느린 상황 흉내
     if (loader) {
       showLoader(loader, mode);
       await Promise.all([Promise.race([p, wait(12000)]), wait(dur(loader.ms))]);
@@ -1248,11 +1264,11 @@
     if (mode && mode.fx) { mode.fx.remove(); swiping = false; }
     const sk = skeleton(id);
     sk.style.opacity = 0; sk.style.transition = 'opacity 150ms ease';
-    device.appendChild(sk); requestAnimationFrame(() => { sk.style.opacity = 1; });
+    edgeId = id; device.appendChild(sk); requestAnimationFrame(() => { sk.style.opacity = 1; });
     const t0 = performance.now();
     await Promise.race([p, wait(12000)]);
     const spent = performance.now() - t0; if (spent < 380) await wait(380 - spent);
-    if (seq !== navSeq) { sk.remove(); return; }
+    if (seq !== navSeq) { sk.remove(); if (edgeId === id) { edgeId = null; syncEdge(); } return; }
     show(id, { k: 'fade', ms: 220 }, sk, seq);
   }
 
@@ -1454,12 +1470,18 @@
   const EDGE = { base: '#FFFBEF', pop: 'rgb(200,205,194)', sheet: 'rgb(156,161,150)' };
   const EDGE_NAV = { base: '#FFFFFF', pop: 'rgb(200,208,206)' };
   const EDGE_MAP = { pop: 'rgba(25,59,50,.24)' };   // 지도 위 팝업 어둡게(바탕을 투명하게 둔 채 같은 어둡기)  // 산책 안내 화면은 맨 아래가 흰 시트라 아래 여백도 흰색(팝업이면 흰색 위 같은 어둡기)  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
+  let edgeId = null;   // 로딩 자리(스켈레톤)가 떠 있는 동안 띠는 지금 화면이 아니라 가는 화면 기준으로 맞춘다
   function syncEdge() {
     const sheet = device.querySelector('.sheet-dim');
     const pop = overlays.some((o) => !o.toast);
     // 지도 화면은 위쪽 띠를 투명하게 해 지도가 상태 표시줄 뒤까지 보이게 한다(팝업이면 팝업과 같은 어둡기로만 덮는다)
-    const full = !sheet && current && current.id && MAPUI[current.id] && MAPS && MAPS.S[current.id];
-    topEdge.style.background = sheet ? EDGE.sheet : full ? (pop ? EDGE_MAP.pop : 'transparent') : pop ? EDGE.pop : EDGE.base;
+    const eid = edgeId || (current && current.id);
+    const full = !sheet && eid && MAPUI[eid] && MAPS && MAPS.S[eid];
+    const topColor = sheet ? EDGE.sheet : full ? (pop ? EDGE_MAP.pop : 'transparent') : pop ? EDGE.pop : EDGE.base;
+    // 지도 화면으로 갈 때 띠가 불투명한 채 서서히 사라지면 들어오는 지도 위에 바탕색 띠가 남는다 → 투명해질 때는 바로 투명으로.
+    // 불투명해질 때는 들어오는 화면·로딩 자리가 나타나는 시간(150ms)과 같게 서서히(바로 바뀌면 아직 안 보이는 새 화면 대신 옛 화면 위에 띠만 먼저 생긴다)
+    topEdge.style.transition = topColor === 'transparent' ? 'none' : '';
+    topEdge.style.background = topColor;
     // 하단 시트는 시트 판(크림색)이 화면 맨 아래까지 이어지게 아래 여백도 시트 색, 지도 화면은 하단 카드 색
     bottomEdge.style.background = sheet ? EDGE.base : full ? (pop ? EDGE_NAV.pop : EDGE_NAV.base) : pop ? EDGE.pop : EDGE.base;
   }
