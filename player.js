@@ -56,9 +56,18 @@
     const bs = FLEX[id]; if (!bs || !DY) return null;
     // 늘일 때는 'g' 표시 구간(없으면 가장 큰 구간) 한 곳에 빈 줄을 채운다
     const len = bs.map((b) => b[1] - b[0]), cap = bs.map(capOf), tot = cap.reduce((a, b) => a + b, 0), g = bs.findIndex((b) => b[3] === 'g'), big = g >= 0 ? g : len.indexOf(Math.max(...len));
-    // 줄일 때는 구간마다 줄일 수 있는 양에 비례해 나눈다(내용은 하나도 가리지 않는다)
-    return bs.map((b, i) => ({ a: b[0], b: b[1], col: b[2], art: b[3] === 'a',
-      d: DY < 0 ? Math.max(-cap[i], DY * cap[i] / tot) : (i === big ? DY : 0) }));
+    // 줄일 때는 가장 큰 빈 구간부터 줄여 구간들의 남은 높이를 고르게 맞춘다(물 높이 맞추기). 예전처럼 비례로 나누면
+    // 큰 빈 곳(오늘의 코스 점 줄 아래 81pt)은 크게 남고 카드 안쪽 작은 틈까지 눌려 화면이 위로 쏠려 보였다(2026-12-05).
+    // 구간마다 최소 높이(원래 높이 × 최소 비율)는 지키고, 내용은 하나도 가리지 않는다.
+    let d = bs.map(() => 0);
+    if (DY < 0) {
+      const need = Math.min(-DY, tot), lo = bs.map((b, i) => len[i] - cap[i]);
+      const cut = (L) => len.reduce((t, l, i) => t + Math.max(0, l - Math.max(L, lo[i])), 0);
+      let a = 0, z = Math.max(...len);
+      for (let k = 0; k < 50; k++) { const m = (a + z) / 2; if (cut(m) > need) a = m; else z = m; }
+      d = len.map((l, i) => -Math.max(0, l - Math.max(z, lo[i])));
+    } else d[big] = DY;
+    return bs.map((b, i) => ({ a: b[0], b: b[1], col: b[2], art: b[3] === 'a', d: d[i] }));
   }
   // ---------- 산책 안내(내비게이션) 화면: 지도를 화면 가득 ----------
   // 원래 지도는 길 안내 카드 아래~하단 시트 위(222~654)에만 있었다. 제목 줄 아래부터 화면 맨 아래까지 지도를 깔고,
