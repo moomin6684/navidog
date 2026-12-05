@@ -57,7 +57,8 @@ footer{font-size:12px;color:#586d5f}
 .map.moving{cursor:grabbing}
 /* 산책 안내: 화면 가득 지도 위에 띄우는 카드·제목 줄 그림자·시트 아래 채움 */
 .nav-card{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 4px 10px rgba(25,59,50,.16))}
-.nav-shade{position:absolute;height:8px;pointer-events:none;background:linear-gradient(rgba(25,59,50,.10),rgba(25,59,50,0))}
+.map-hdr{position:absolute;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none;box-shadow:0 2px 10px rgba(25,59,50,.14),0 0 0 1px rgba(25,59,50,.04)}
+.map-hdr.cut{box-shadow:none;filter:drop-shadow(0 2px 6px rgba(25,59,50,.12))}
 .nav-block{position:absolute}
 .nav-fill{position:absolute;background:#fff}
 .nav-fill i{position:absolute;left:129.5px;bottom:9.5px;width:134px;height:5px;border-radius:3px;background:#153D32}
@@ -169,7 +170,13 @@ body.mobile #top-edge{display:block;position:fixed;left:0;right:0;top:0;height:v
 :root{--bottom-gap:calc(max(env(safe-area-inset-bottom,0px),14px) + 8px)}
 #bottom-edge{display:none}
 body.mobile #bottom-edge{display:block;position:fixed;left:0;right:0;bottom:0;height:var(--bottom-gap);background:#FFFBEF;z-index:45;transition:background-color .2s ease}
-body.mobile{gap:0;background:#FFFBEF;padding:var(--top-edge) 0 var(--bottom-gap);justify-content:flex-start}
+/* 화면 판은 맨 위(상태 표시줄 뒤)부터 시작한다 — 앱 화면은 위쪽 여백만큼 내려 그리고(player.js fit), 지도 화면만 지도가 그 여백까지 올라간다.
+   화면 그림 속 가짜 상태 표시줄(위 54)은 화면마다 잘라 내고, 지도 화면은 위쪽을 잘라 내지 않는다 */
+body.mobile{gap:0;background:#FFFBEF;padding:0 0 var(--bottom-gap);justify-content:flex-start}
+body.mobile #device{overflow:visible}
+body.mobile .screen{clip-path:inset(54px 0 0 0)}
+body.mobile .screen.full{overflow:visible;clip-path:inset(-400px 0 0 0)}
+body.mobile .screen.full .dim{top:-400px}
 body.mobile header,body.mobile footer{display:none}
 /* 세로가 모자랄 때는 페이지 자체가 아니라 body 안에서만 스크롤한다 — 페이지가 밀리면 사파리가 위쪽을 흐리게 덮는다 */
 html.mscroll body{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -193,6 +200,7 @@ body.mobile #stage{border-radius:0;box-shadow:none;background:#FFFBEF;flex:none}
 <script src="map/maps.js?v=8"></script>
 <script src="lqip.js?v=10"></script>
 <script src="flex.js?v=5"></script>
-<script src="player.js?v=28"></script>
+<script src="mapui.js?v=1"></script>
+<script src="player.js?v=29"></script>
 </body>
 </html>

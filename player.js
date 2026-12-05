@@ -69,19 +69,25 @@
     } else d[big] = DY;
     return bs.map((b, i) => ({ a: b[0], b: b[1], col: b[2], art: b[3] === 'a', d: d[i] }));
   }
-  // ---------- 산책 안내(내비게이션) 화면: 지도를 화면 가득 ----------
-  // 원래 지도는 길 안내 카드 아래~하단 시트 위(222~654)에만 있었다. 제목 줄 아래부터 화면 맨 아래까지 지도를 깔고,
-  // 길 안내 카드(바탕 그림에서 오려 낸 img/nav/…_card.webp)와 하단 시트는 지도 위에 띄운다. 6개 코스 화면 공통.
-  const NAV_TOP = 112, NAV_OLD = 222, NAV_SHEET = 644, NAV_FILL = 790;
+  // ---------- 지도 화면: 지도를 화면 가득 ----------
+  // 지도 화면(S04 경로 확인·시설 정보, S05 산책 안내 — 31장)은 지도가 머리글 아래~하단 카드 위에만 있어 휴대폰 위쪽(상태 표시줄·흐림 가림 띠)과
+  // 하단 카드 아래가 빈 바탕으로 남았다(사용자 캡처 IMG_2291, 2026-12-05). 지도를 휴대폰 화면 맨 위(상태 표시줄 뒤)부터 맨 아래까지 깔고,
+  // 머리글(뒤로 버튼+제목 / 산책 안내 제목·안내 종료)은 바탕 그림에서 오려 낸 조각(img/hdr, mapui.js)으로 지도 위에 띄운다.
+  // 하단 카드는 그대로 지도 위에 있고, 카드 아래 빈 바탕은 카드 색으로 화면 끝까지 채운다(작업 스크립트 nd_map_full.py 가 위치·색을 잰다).
+  const MAPUI = window.MAPUI || {};
+  const NAV_TOP = 112, NAV_OLD = 222;   // 산책 안내: 길 안내 카드 자리(바탕 그림에서 오려 낸 img/nav/…_card.webp)
   const NAV = {};
   for (const id of Object.keys(S)) {
     if (!/^S05 · .+ 산책 안내$/.test(S[id].n) || !MAPS || !MAPS.S[id]) continue;
     NAV[id] = { card: 'img/nav/' + IMG[S[id].L[0]].f.replace('.webp', '_card.webp') };
   }
-  // 지도 상자를 넓히고, 처음 보이는 지도 위치(경로)는 원래 자리 그대로 둔다(shift). 안 가리는 영역(pad)은 카드 아래~시트 위.
-  function navMap(c, f) {   // c 는 이미 자동 배치가 적용된 지도 항목
-    const h = DH - NAV_TOP;
-    return Object.assign({}, c, { b: [0, NAV_TOP, W, h], ob: c.ob || c.b, nav: { shift: c.b[1] - NAV_TOP, padT: NAV_OLD - NAV_TOP, padB: DH - f(NAV_SHEET) } });
+  // 휴대폰에서 화면 그림의 상태 표시줄 아래(54) 위로 더 보이는 높이(상태 표시줄+흐림 가림 띠) — 지도는 여기까지 올라간다
+  let EXT = 0;
+  const mapTop = () => 54 - EXT;
+  // 지도 상자를 넓히고, 처음 보이는 지도 위치(경로)는 원래 자리 그대로 둔다(shift). 안 가리는 영역(pad)은 머리글·안내 카드 아래~하단 카드 위.
+  function mapFull(id, c, f) {   // c 는 이미 자동 배치가 적용된 지도 항목
+    const u = MAPUI[id], top = mapTop();
+    return Object.assign({}, c, { b: [0, top, W, DH - top], ob: c.ob || c.b, nav: { shift: c.b[1] - top, padT: (NAV[id] ? NAV_OLD : u.hb) - top, padB: DH - f(u.pt) } });
   }
   // 원래 세로 위치 → 이 기기에서의 위치
   const mapper = (p) => (y) => {
@@ -113,7 +119,7 @@
         if (c.k === 'a' && f(y + h) - y2 < h - 0.5) o.clip = h - (f(y + h) - y2);
         return o;
       }) : ORIG[id];
-      if (NAV[id]) S[id].c = S[id].c.map((c) => (c.k === 's' && !c.fl ? navMap(c, f) : c));
+      if (MAPUI[id] && MAPS && MAPS.S[id]) S[id].c = S[id].c.map((c) => (c.k === 's' && !c.fl ? mapFull(id, c, f) : c));
     }
     const card = Object.keys(FLEX).find((id) => isCard(id));
     CARD_OFF = card ? mapper(PLAN[card])(400) - 400 : 0;
@@ -800,7 +806,7 @@
       renderItems(items, root, binds, ctx, sc.w);
       if (L < cuts.length) renderItems(sc.c.filter((c) => c.k === 's' && c.z === cuts[L]), root, binds, ctx);
     }
-    if (NAV[id]) navChrome(id, root);
+    if (MAPUI[id] && MAPS && MAPS.S[id]) mapChrome(id, root);
     root.addEventListener('click', () => flashHotspots(root));
     const timeouts = (sc.r || []).map((k) => A[k]).filter((a) => a.tg.t === 'AFTER_TIMEOUT');
     const clicks = (sc.r || []).filter((k) => A[k].tg.t !== 'AFTER_TIMEOUT');
@@ -809,19 +815,34 @@
     if (isCard(id) && (cardNeighbors(id).next || cardNeighbors(id).prev)) ctx.swipe = true;
     return scr;
   }
-  // 산책 안내 화면: 화면 가득 깐 지도 위에 제목 줄 그림자·길 안내 카드를 띄우고, 하단 시트는 지도 조작을 막게 한다
-  function navChrome(id, root) {
+  // 지도 화면: 화면 가득 깐 지도 위에 머리글 조각(·산책 안내는 길 안내 카드)을 띄우고, 하단 카드 자리는 지도 조작을 막는다
+  function mapChrome(id, root) {
     const map = root.querySelector('.map'); if (!map) return;
-    const f = mapper(PLAN[id]), sheetTop = f(NAV_SHEET) + 10;
-    const card = el('img', 'nav-card', { left: 0, top: px(NAV_TOP), width: px(W), height: px(NAV_OLD - 2 - NAV_TOP) });
-    card.src = NAV[id].card; card.alt = ''; card.draggable = false; card.decoding = 'async';
-    // 시트 자리: 시트 위에서 끌어도 지도가 움직이지 않게(버튼은 이 위에 있어 그대로 눌린다)
-    const block = el('div', 'nav-block', { left: 0, top: px(sheetTop), width: px(W), height: px(DH - sheetTop) });
-    map.after(el('div', 'nav-shade', { left: 0, top: px(NAV_TOP), width: px(W) }), card, block);
-    // 시트 아래 끝(둥근 모서리·테두리)부터 화면 맨 아래까지는 시트 색으로 이어 붙인다 — 아래로 지도가 비치지 않게
-    const fill = el('div', 'nav-fill', { left: 0, top: px(f(NAV_FILL)), width: px(W), height: px(DH - f(NAV_FILL)) });
+    const u = MAPUI[id], f = mapper(PLAN[id]), sheetTop = f(u.pt) + 10;
+    root.classList.add('full');
+    const over = [];
+    if (NAV[id]) {
+      const card = el('img', 'nav-card', { left: 0, top: px(NAV_TOP), width: px(W), height: px(NAV_OLD - 2 - NAV_TOP) });
+      card.src = NAV[id].card; card.alt = ''; card.draggable = false; card.decoding = 'async';
+      over.push(card);
+    }
+    // 하단 카드 자리: 카드 위에서 끌어도 지도가 움직이지 않게(버튼은 이 위에 있어 그대로 눌린다)
+    over.push(el('div', 'nav-block', { left: 0, top: px(sheetTop), width: px(W), height: px(DH - sheetTop) }));
+    // 카드 아래쪽 둥근 모서리부터 화면 맨 아래까지는 카드 색으로 이어 붙인다 — 아래로 지도·바탕이 비치지 않게.
+    // 카드 그림(위 층) 아래에 깔아 카드 속 버튼을 가리지 않는다
+    const fill = el('div', 'nav-fill', { left: 0, top: px(f(u.fy)), width: px(W), height: px(DH - f(u.fy)), background: u.col });
     fill.appendChild(el('i'));   // 홈 막대(PC 미리보기용 — 휴대폰에서는 잘려 보이지 않음)
-    root.appendChild(fill);
+    over.push(fill);
+    // 카드 속 내용이 끝난 줄부터는 카드 위에도 한 번 더 덮어 카드 아래 테두리·그림자 선을 없앤다(카드가 화면 끝까지 이어져 보이게)
+    root.appendChild(el('div', 'nav-fill', { left: 0, top: px(f(u.oy)), width: px(W), height: px(DH - f(u.oy)), background: u.col }));
+    map.after(...over);
+    for (const h of u.hdr) {
+      const e = el('img', 'map-hdr' + (h.r ? '' : ' cut'), { left: px(h.b[0]), top: px(h.b[1]), width: px(h.b[2]), height: px(h.b[3]), borderRadius: h.r ? px(h.r) : '' });
+      e.src = h.f; e.alt = ''; e.draggable = false; e.decoding = 'async';
+      root.appendChild(e);
+    }
+    // 머리글의 누름 영역(뒤로·안내 종료)은 지도보다 앞서 그려져 지도에 가리므로 조각 위로 옮긴다
+    for (const h of [...root.querySelectorAll(':scope > .hot:not(.full)')]) if (parseFloat(h.style.top) < u.hb) root.appendChild(h);
   }
   function flashHotspots(root) {
     root.classList.remove('flash'); void root.offsetWidth; root.classList.add('flash');
@@ -1291,6 +1312,7 @@
     if (!o) return;
     o.timers.forEach(clearTimeout);
     overlays.splice(overlays.indexOf(o), 1);
+    syncEdge();   // 위·아래 띠도 팝업이 사라지는 것과 같이 바로 밝아지게(예전엔 팝업이 다 사라진 뒤 띠만 어두운 채 남는 순간이 있었다 — IMG_2291)
     o.root.getAnimations().forEach((a) => a.cancel());
     settled(anim(o.root, o.toast ? [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translate3d(0,-24px,0)' }] : [{ opacity: 1 }, { opacity: 0 }], 200, EASE_IO)).then(() => o.wrap.remove());
   }
@@ -1301,7 +1323,7 @@
     const it = S[dest].c.find((c) => c.k === 's' && !c.fl);
     if (!it || Math.abs(it.b[1] - m.top) > 1) return null;
     preload(dest);
-    return m.flyTo({ s: dm.s0, tx: dm.ix, ty: dm.iy }, 420);
+    return m.flyTo({ s: dm.s0, tx: dm.ix, ty: dm.iy + (it.nav ? it.nav.shift : 0) }, 420);
   }
   // 어떤 움직임으로 넘어갈지 정한다
   function pickMode(src, dest, tr, back) {
@@ -1397,17 +1419,19 @@
       dy = Math.floor(availH / scale - vh);
       if (dy < -CAP) dy = -CAP;
     } else scale = Math.min(availW / vw, availH / vh, 1.15);
-    setDY(dy);
+    // 휴대폰: 화면 판(#stage)은 맨 위(상태 표시줄 뒤)부터 시작하고 앱 화면은 위쪽 여백(padT)만큼 내려 그린다.
+    // 지도 화면은 지도가 그 여백까지 올라가 화면 전체를 쓰고, 다른 화면은 여백을 바탕색 띠(#top-edge)가 덮는다.
+    setDY(dy, mobile ? Math.ceil(padT / scale) : 0);
     document.documentElement.classList.toggle('mscroll', mobile && (vh + DY) * scale > availH + 1);
     device.style.height = px(DH);
-    device.style.transform = 'translate(' + (-cut.x * scale) + 'px,' + (-cut.t * scale) + 'px) scale(' + scale + ')';
-    stage.style.width = px(vw * scale); stage.style.height = px((vh + DY) * scale);
+    device.style.transform = 'translate(' + (-cut.x * scale) + 'px,' + (padT - cut.t * scale) + 'px) scale(' + scale + ')';
+    stage.style.width = px(vw * scale); stage.style.height = px(padT + (vh + DY) * scale);
   }
   // 기기 높이가 바뀌면(회전·주소창) 화면 배치를 다시 계산하고 지금 화면을 새 배치로 다시 그린다
   let started = false, rebuildT = 0;
-  function setDY(dy) {
-    if (dy === DY && Object.keys(ORIG).length) return;
-    DY = dy; DH = H + dy; relayout();
+  function setDY(dy, ext) {
+    if (dy === DY && ext === EXT && Object.keys(ORIG).length) return;
+    DY = dy; DH = H + dy; EXT = ext; relayout();
     if (started) { clearTimeout(rebuildT); rebuildT = setTimeout(rebuild, 120); }
   }
   function rebuild() {
@@ -1428,14 +1452,16 @@
   // 팝업·하단 시트가 화면을 어둡게 덮으면 띠도 같은 어둡기의 단색으로 바꾼다(띠만 밝게 남지 않게).
   const topEdge = document.getElementById('top-edge'), bottomEdge = document.getElementById('bottom-edge');
   const EDGE = { base: '#FFFBEF', pop: 'rgb(200,205,194)', sheet: 'rgb(156,161,150)' };
-  const EDGE_NAV = { base: '#FFFFFF', pop: 'rgb(200,208,206)' };  // 산책 안내 화면은 맨 아래가 흰 시트라 아래 여백도 흰색(팝업이면 흰색 위 같은 어둡기)  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
+  const EDGE_NAV = { base: '#FFFFFF', pop: 'rgb(200,208,206)' };
+  const EDGE_MAP = { pop: 'rgba(25,59,50,.24)' };   // 지도 위 팝업 어둡게(바탕을 투명하게 둔 채 같은 어둡기)  // 산책 안내 화면은 맨 아래가 흰 시트라 아래 여백도 흰색(팝업이면 흰색 위 같은 어둡기)  // 화면 바탕 #FFFBEF 위 팝업 어둡게(#193B32 24%)·시트 어둡게(#14241C 42%)
   function syncEdge() {
     const sheet = device.querySelector('.sheet-dim');
     const pop = overlays.some((o) => !o.toast);
-    topEdge.style.background = sheet ? EDGE.sheet : pop ? EDGE.pop : EDGE.base;
-    // 하단 시트는 시트 판(크림색)이 화면 맨 아래까지 이어지게 아래 여백도 시트 색
-    const nav = !sheet && current && NAV[current.id];
-    bottomEdge.style.background = sheet ? EDGE.base : nav ? (pop ? EDGE_NAV.pop : EDGE_NAV.base) : pop ? EDGE.pop : EDGE.base;
+    // 지도 화면은 위쪽 띠를 투명하게 해 지도가 상태 표시줄 뒤까지 보이게 한다(팝업이면 팝업과 같은 어둡기로만 덮는다)
+    const full = !sheet && current && current.id && MAPUI[current.id] && MAPS && MAPS.S[current.id];
+    topEdge.style.background = sheet ? EDGE.sheet : full ? (pop ? EDGE_MAP.pop : 'transparent') : pop ? EDGE.pop : EDGE.base;
+    // 하단 시트는 시트 판(크림색)이 화면 맨 아래까지 이어지게 아래 여백도 시트 색, 지도 화면은 하단 카드 색
+    bottomEdge.style.background = sheet ? EDGE.base : full ? (pop ? EDGE_NAV.pop : EDGE_NAV.base) : pop ? EDGE.pop : EDGE.base;
   }
   new MutationObserver(syncEdge).observe(device, { childList: true });
   window.addEventListener('resize', fit);
